@@ -988,13 +988,15 @@ class TestLLMJudgeEvaluator:
         assert "3" in failures[0].actual
 
     def test_unparseable_score(self) -> None:
-        provider = _make_mock_provider("I don't know how to rate this.")
+        raw = "No rating available. " * 12
+        provider = _make_mock_provider(raw)
         evaluator = LLMJudgeEvaluator(provider, "gpt-test")
         case = TestCase(input="hello")
         cr = _make_case_result(case, content="hi")
         failures = evaluator.check(case, cr)
         assert len(failures) == 1
         assert "could not parse" in failures[0].actual
+        assert failures[0].message.endswith(f"Raw output: {raw[:200]}")
 
 
 class TestCorrectnessEvaluator:
@@ -1010,7 +1012,13 @@ class TestCorrectnessEvaluator:
         evaluator = CorrectnessEvaluator(provider, "gpt-test")
         case = TestCase(input="What is 2+2?", reference="4")
         cr = _make_case_result(case, content="The answer is 5.")
-        assert len(evaluator.check(case, cr)) == 1
+        [failure] = evaluator.check(case, cr)
+        assert failure == EvalFailure(
+            evaluator_name="correctness",
+            expected="correctness >= 7.0",
+            actual="score = 2.0",
+            message="Correctness scored 2.0/10 (threshold: 7.0)",
+        )
 
     def test_skip_no_reference(self) -> None:
         provider = _make_mock_provider("Score: 10")
